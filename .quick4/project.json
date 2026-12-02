@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "repository": "skellyruno/skell-necromancer-vst",
+  "quick4_commit": "e805e0724ac71ddf58d048eaf4817a8f5660dc99",
+  "inspected_commit": "5cdd1791e14d71d46404dc77557ad0795c0c0a55",
+  "inspected_cmake_blob": "b1d6ede37275f91cad2ffb986d456cc00b7e343a",
+  "mode": "custom-renderer",
+  "profile": null,
+  "target": "NecromancerUICapture",
+  "option": "SKELL_BUILD_UI_CAPTURE",
+  "juce_tag": "8.0.12",
+  "verification": "preflight-only; native exact-revision checks required"
+}
