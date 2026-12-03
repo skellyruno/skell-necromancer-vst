@@ -205,16 +205,29 @@ class Vst3PackagerTests(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b"known-good package")
 
 
-    def test_manifest_records_source_head_and_ci_checkout_commit(self) -> None:
+    def test_manifest_falls_back_to_event_sha_without_verified_checkout(self) -> None:
         make_bundle(self.build)
+        # Model the legacy environment without an inherited CI_CHECKOUT_COMMIT.
         with patch.dict("os.environ", {
             "SOURCE_COMMIT": "source-head-sha",
             "GITHUB_SHA": "ci-merge-sha",
-        }):
+        }, clear=True):
             manifest = self.package()
         self.assertEqual(manifest["source_commit"], "source-head-sha")
         self.assertEqual(manifest["ci_checkout_commit"], "ci-merge-sha")
 
+
+    def test_manifest_prefers_verified_checkout_over_github_event_sha(self) -> None:
+        make_bundle(self.build)
+        revision = "a" * 40
+        with patch.dict("os.environ", {
+            "SOURCE_COMMIT": revision,
+            "CI_CHECKOUT_COMMIT": revision,
+            "GITHUB_SHA": "b" * 40,
+        }):
+            manifest = self.package()
+        self.assertEqual(manifest["source_commit"], revision)
+        self.assertEqual(manifest["ci_checkout_commit"], revision)
 
     def test_preview_manifest_records_missing_commercial_contacts_without_blocking_private_package(self) -> None:
         make_bundle(self.build)
@@ -263,6 +276,38 @@ class Vst3PackagerTests(unittest.TestCase):
             self.assertIn("LICENSE", archive.namelist())
             self.assertEqual(archive.read("LICENSE").decode("utf-8"), license_text)
             self.assertIsNone(archive.testzip())
+
+
+class WindowsReleaseWorkflowTests(unittest.TestCase):
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/build.yml").read_text(encoding="utf-8")
+
+    def test_package_and_installer_changes_trigger_validation(self) -> None:
+        before_jobs = self.workflow.split("\njobs:", 1)[0]
+        for path in ("tools/package_vst3.py", "scripts/**", "docs/WINDOWS-VST3-INSTALL.md"):
+            self.assertEqual(before_jobs.count(f"- '{path}'"), 2, path)
+
+    def test_checkout_matches_reviewed_revision_before_build(self) -> None:
+        self.assertIn("ref: ${{ env.SOURCE_COMMIT }}", self.workflow)
+        self.assertIn("persist-credentials: false", self.workflow)
+        verify = self.workflow.split("name: Verify exact source revision", 1)[1].split(
+            "      - uses: actions/setup-python", 1
+        )[0]
+        self.assertIn("git rev-parse HEAD", verify)
+        self.assertIn("$checkout -cne $env:SOURCE_COMMIT", verify)
+        self.assertIn("CI_CHECKOUT_COMMIT=$checkout", verify)
+        self.assertIn("$baseManifest.ci_checkout_commit -ne $env:CI_CHECKOUT_COMMIT", self.workflow)
+
+    def test_both_product_uploads_wait_for_installer_and_are_private_only(self) -> None:
+        installer_gate = self.workflow.index("name: Verify real preview package with no filesystem changes")
+        uploads = self.workflow.split("\n      - name: ")
+        product_uploads = [block for block in uploads[1:] if
+                           "name: Skell-Necromancer-Windows-VST3" in block or
+                           "name: Skell-Necromancer-Private-Preview" in block]
+        self.assertEqual(len(product_uploads), 2)
+        for block in product_uploads:
+            self.assertGreater(self.workflow.index(block), installer_gate)
+            self.assertIn("uses: actions/upload-artifact@v4", block)
+            self.assertIn("if: github.repository_visibility == 'private'", block)
 
 
 if __name__ == "__main__":
