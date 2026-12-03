@@ -352,7 +352,7 @@ def package_vst3(
         "commercial_release": bool(commercial_release),
         "license_file": "LICENSE" if license_path is not None else None,
         "source_commit": os.environ.get("SOURCE_COMMIT") or os.environ.get("GITHUB_SHA"),
-        "ci_checkout_commit": os.environ.get("GITHUB_SHA"),
+        "ci_checkout_commit": os.environ.get("CI_CHECKOUT_COMMIT") or os.environ.get("GITHUB_SHA"),
         "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
         "workflow_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
         "files": package_records,
