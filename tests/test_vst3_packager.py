@@ -205,12 +205,13 @@ class Vst3PackagerTests(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b"known-good package")
 
 
-    def test_manifest_records_source_head_and_ci_checkout_commit(self) -> None:
+    def test_manifest_falls_back_to_event_sha_without_verified_checkout(self) -> None:
         make_bundle(self.build)
+        # Model the legacy environment without an inherited CI_CHECKOUT_COMMIT.
         with patch.dict("os.environ", {
             "SOURCE_COMMIT": "source-head-sha",
             "GITHUB_SHA": "ci-merge-sha",
-        }):
+        }, clear=True):
             manifest = self.package()
         self.assertEqual(manifest["source_commit"], "source-head-sha")
         self.assertEqual(manifest["ci_checkout_commit"], "ci-merge-sha")
